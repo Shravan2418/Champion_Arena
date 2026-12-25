@@ -52,6 +52,7 @@ import BrandLogo from "../../components/common/BrandLogo";
 import AdminSidebar from "../../components/admin/AdminSidebar";
 import { adminNavigation } from "../../components/admin/adminNavigation";
 import "../../styles/admin.css";
+import { logoutSession } from "../../services/sessionApi";
 
 const DEMO_NOTICE = "Frontend preview · sample data";
 
@@ -687,10 +688,14 @@ export default function AdminDashboard() {
     navigate(path);
     setMobileMenuOpen(false);
   };
-  const logout = () => {
+  const logout = async () => {
     setLogoutOpen(false);
-    showToast("Preview logout completed. Connect the authentication flow before production.");
-    navigate("/");
+    try {
+      await logoutSession();
+      navigate("/login", { replace: true });
+    } catch {
+      showToast("Logout failed. Check the connection and try again.");
+    }
   };
 
   return (

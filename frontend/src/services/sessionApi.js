@@ -1,4 +1,4 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:5000").replace(/\/$/, "");
+import { API_BASE_URL } from "./apiConfig";
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -22,10 +22,10 @@ async function request(path, options = {}) {
 }
 
 export async function fetchCurrentUser() {
-  const payload = await request("/api/auth/me");
+  const payload = await request("/auth/me");
   return payload?.data?.user ?? null;
 }
 
 export async function logoutSession() {
-  return request("/api/auth/logout", { method: "POST" });
+  return request("/auth/logout", { method: "POST" });
 }

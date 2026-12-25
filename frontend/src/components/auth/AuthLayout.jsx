@@ -2,26 +2,14 @@ import ArenaNavbar from "../common/ArenaNavbar.jsx";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import {
-  Award,
-  BookOpenCheck,
   ChartNoAxesCombined,
   Gamepad2,
   Layers3,
   Settings,
   Trophy,
-  Users,
   Zap,
 } from "lucide-react";
 import "./AuthLayout.css";
-
-const NAV_ITEMS = [
-  { label: "Home", to: "/", icon: BookOpenCheck },
-  { label: "Practice", to: "/practice", icon: Gamepad2 },
-  { label: "Exams", to: "/exams", icon: BookOpenCheck },
-  { label: "Leaderboard", to: "/leaderboard", icon: Trophy },
-  { label: "Achievements", to: "/achievements", icon: Award },
-  { label: "About", to: "/about", icon: Users },
-];
 
 const STUDENT_FEATURES = [
   {

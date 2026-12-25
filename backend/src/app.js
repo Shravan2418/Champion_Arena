@@ -15,6 +15,8 @@ const adminInstitutionRoutes =
 
 const adminStudentRoutes =
   require("./modules/admin/students/student.routes");
+const adminDashboardRoutes =
+  require("./modules/admin/dashboard/dashboard.routes");
 const adminResultRoutes =
   require("./modules/admin/results/result.routes");
 const studentNotificationRoutes =
@@ -96,6 +98,7 @@ app.use("/api/admin/rewards", adminRewardRoutes);
 app.use("/api/student", studentAccountRoutes);
 app.use("/api/admin/institutions", adminInstitutionRoutes);
 app.use("/api/admin/students", adminStudentRoutes);
+app.use("/api/admin/dashboard", adminDashboardRoutes);
 app.use("/api/admin/results", adminResultRoutes);
 app.use("/api/student/notifications", studentNotificationRoutes);
 app.use("/api/admin/notifications", adminNotificationRoutes);

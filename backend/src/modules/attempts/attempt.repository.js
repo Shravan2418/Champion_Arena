@@ -253,7 +253,7 @@ async function getAttemptQuestions(db, attempt) {
              'text', qvo.option_text,
              'isCorrect', qvo.is_correct
            ) ORDER BY
-             CASE WHEN $3::boolean THEN md5($1::text || qvo.id::text) END,
+             CASE WHEN $3::boolean THEN md5($1::uuid::text || qvo.id::text) END,
              qvo.option_key
          ) FILTER (WHERE qvo.id IS NOT NULL),
          '[]'::json
@@ -270,7 +270,7 @@ async function getAttemptQuestions(db, attempt) {
        q.difficulty, qv.id, qv.question_text, qv.explanation,
        sa.selected_option_id, sa.marked_for_review, sa.is_correct, sa.marks_awarded
      ORDER BY
-       CASE WHEN $2::boolean THEN md5($1::text || eq.id::text) END,
+       CASE WHEN $2::boolean THEN md5($1::uuid::text || eq.id::text) END,
        eq.display_order ASC`,
     [attempt.id, attempt.shuffle_questions, attempt.shuffle_options]
   );

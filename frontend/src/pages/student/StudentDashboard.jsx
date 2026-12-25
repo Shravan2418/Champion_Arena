@@ -21,6 +21,7 @@ import { fetchCurrentUser, logoutSession } from "../../services/sessionApi";
 import { studentDashboardDemo } from "./studentDashboard.demo";
 import "../../styles/student-dashboard.css";
 import "../../styles/student-portal.css";
+import CosmicBackdrop from "../../components/common/CosmicBackdrop";
 
 const DEMO_MODE = import.meta.env.DEV && import.meta.env.VITE_DASHBOARD_DEMO_MODE === "true";
 const staticMotion = { initial: false, animate: false, transition: { duration: 0 } };
@@ -398,7 +399,8 @@ export default function StudentDashboard() {
   return (
     <div className="ca-student-app">
       <Header user={user} onMenuClick={() => setMenuOpen((value) => !value)} onLogout={() => setLogoutOpen(true)} onNavigate={handleNavigate} />
-      <div className="ca-dashboard-body">
+      <div className="ca-dashboard-body ca-cosmic-stage">
+        <CosmicBackdrop />
         <Sidebar active={active} onNavigate={handleNavigate} onLogout={() => setLogoutOpen(true)} isOpen={menuOpen} onClose={() => setMenuOpen(false)} />
         <main className={`ca-dashboard-main ${active === "Dashboard" ? "" : "ca-dashboard-main-scroll"}`}>
           <AnimatePresence mode="wait">

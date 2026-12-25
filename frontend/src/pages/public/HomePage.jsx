@@ -6,14 +6,7 @@ import { motion, useReducedMotion } from "motion/react";
 import gsap from "gsap";
 import "../../components/auth/Registration.css";
 import {
-  Home,
-  Target,
-  FileText,
   Trophy,
-  Star,
-  Info,
-  Menu,
-  X,
   ArrowRight,
   BrainCircuit,
   ClipboardCheck,

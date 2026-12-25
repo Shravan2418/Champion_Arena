@@ -13,11 +13,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import AuthLayout from "./AuthLayout";
+import { API_BASE_URL } from "../../services/apiConfig";
 import "./Login.css";
-
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api"
-).replace(/\/+$/, "");
 
 const REMEMBERED_EMAIL_KEY = "champion_remembered_email";
 

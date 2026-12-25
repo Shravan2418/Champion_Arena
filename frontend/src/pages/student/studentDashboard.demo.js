@@ -28,9 +28,8 @@ export const studentDashboardDemo = {
     { rank: 2, name: "Karthik M.", points: 3650, initials: "K" },
     { rank: 3, name: "Vishnu S.", points: 3510, initials: "V" },
     { rank: 4, name: "Priya D.", points: 3420, initials: "P" },
-    { rank: 5, name: "Rahul K.", points: 3380, initials: "R" },
   ],
-  currentStudent: { rank: 6, points: 3300 },
+  currentStudent: { rank: 5, points: 3300 },
   upcomingExams: [
     { id: "demo-dbms", name: "DBMS Internal Test", date: "Nov 15", time: "10:00 AM", duration: 45, subject: "Database Management Systems" },
     { id: "demo-os", name: "Operating Systems Quiz", date: "Nov 17", time: "2:00 PM", duration: 30, subject: "Operating Systems" },
