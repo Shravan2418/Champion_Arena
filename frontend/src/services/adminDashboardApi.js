@@ -1,6 +1,4 @@
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000"
-).replace(/\/+$/, "");
+import { API_BASE_URL } from "./apiConfig";
 
 export async function fetchAdminDashboard(
   { range = "last_6_months" } = {},
@@ -8,7 +6,7 @@ export async function fetchAdminDashboard(
 ) {
   const query = new URLSearchParams({ range });
   const response = await fetch(
-    `${API_BASE_URL}/api/admin/dashboard?${query.toString()}`,
+    `${API_BASE_URL}/admin/dashboard?${query.toString()}`,
     {
       method: "GET",
       credentials: "include",

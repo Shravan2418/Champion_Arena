@@ -1,6 +1,4 @@
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000"
-).replace(/\/+$/, "");
+import { API_BASE_URL } from "./apiConfig";
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -46,7 +44,7 @@ export async function fetchAdminStudents(
   });
   if (search.trim()) query.set("search", search.trim());
 
-  const payload = await request(`/api/admin/students?${query.toString()}`, { signal });
+  const payload = await request(`/admin/students?${query.toString()}`, { signal });
   return {
     items: Array.isArray(payload?.data) ? payload.data : [],
     pagination: payload?.pagination || {
@@ -59,13 +57,13 @@ export async function fetchAdminStudents(
 }
 
 export async function fetchAdminStudent(studentId) {
-  const payload = await request(`/api/admin/students/${encodeURIComponent(studentId)}`);
+  const payload = await request(`/admin/students/${encodeURIComponent(studentId)}`);
   return payload?.data;
 }
 
 export async function updateAdminStudentStatus(studentId, isActive) {
   const payload = await request(
-    `/api/admin/students/${encodeURIComponent(studentId)}/status`,
+    `/admin/students/${encodeURIComponent(studentId)}/status`,
     {
       method: "PATCH",
       body: JSON.stringify({ isActive }),

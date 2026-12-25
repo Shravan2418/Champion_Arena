@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -51,8 +51,11 @@ import {
 import BrandLogo from "../../components/common/BrandLogo";
 import AdminSidebar from "../../components/admin/AdminSidebar";
 import { adminNavigation } from "../../components/admin/adminNavigation";
-import "../../styles/admin.css";
+import { fetchAdminStudents, fetchAdminStudent, updateAdminStudentStatus } from "../../services/adminStudentsApi";
 import { logoutSession } from "../../services/sessionApi";
+import { fetchAdminDashboard } from "../../services/adminDashboardApi";
+import "../../styles/admin.css";
+import "../../styles/admin-students.css";
 
 const DEMO_NOTICE = "Frontend preview · sample data";
 
@@ -196,7 +199,10 @@ function SelectFilter({ value, onChange, options, label }) {
     <label className="admin-select-filter">
       <span className="sr-only">{label}</span>
       <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => <option key={option} value={option}>{option}</option>)}
+        {options.map((option) => {
+        const item = typeof option === "string" ? { value: option, label: option } : option;
+        return <option key={item.value} value={item.value}>{item.label}</option>;
+      })}
       </select>
       <ChevronDown size={16} />
     </label>
@@ -236,12 +242,12 @@ function ActionButtons({ onView, onEdit, onDelete }) {
   );
 }
 
-function DataTable({ columns, rows, onView, onEdit, onDelete, emptyText = "No records found" }) {
-  const [page, setPage] = useState(1);
-  const pageCount = Math.max(1, Math.ceil(rows.length / 5));
-  const currentPage = Math.min(page, pageCount);
-  const start = (currentPage - 1) * 5;
-  const visible = rows.slice(start, start + 5);
+function DataTable({ columns, rows, onView, onEdit, onDelete, emptyText = "No records found", serverPagination, onPageChange }) {
+  const [localPage, setLocalPage] = useState(1);
+  const pageCount = Math.max(1, serverPagination?.totalPages ?? Math.ceil(rows.length / 5));
+  const currentPage = serverPagination ? Math.min(serverPagination.page, pageCount) : Math.min(localPage, pageCount);
+  const start = (currentPage - 1) * (serverPagination?.limit || 5);
+  const visible = serverPagination ? rows : rows.slice(start, start + 5);
   return (
     <>
       <div className="admin-table-wrap">
@@ -257,7 +263,7 @@ function DataTable({ columns, rows, onView, onEdit, onDelete, emptyText = "No re
           </tbody>
         </table>
       </div>
-      <Pagination count={rows.length} page={currentPage} setPage={setPage} />
+      <Pagination count={serverPagination?.total ?? rows.length} page={currentPage} setPage={serverPagination ? onPageChange : setLocalPage} pageSize={serverPagination?.limit || 5} />
     </>
   );
 }
@@ -276,41 +282,202 @@ function EmptySampleNote() {
   return <div className="admin-sample-note"><CircleAlert size={15} /> Sample preview records only. No backend connection is active in this frontend-only build.</div>;
 }
 
+function formatNumber(value) {
+  return Number(value || 0).toLocaleString("en-IN");
+}
+
+function formatShortDate(value) {
+  if (!value) return "Not scheduled";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+function displayStatus(value) {
+  if (!value) return "Draft";
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
 function DashboardPage({ navigate }) {
-  const [range, setRange] = useState("Last 6 Months");
-  const recentExams = initialExams.slice(0, 4);
-  const topStudents = initialStudents.slice(0, 5);
-  const bars = [38, 52, 57, 74, 80, 93];
+  const [range, setRange] = useState("last_6_months");
+  const [dashboardData, setDashboardData] = useState(null);
+  const [error, setError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetchAdminDashboard({ range }, { signal: controller.signal })
+      .then((data) => {
+        setDashboardData(data);
+        setError("");
+      })
+      .catch((requestError) => {
+        if (requestError.name !== "AbortError") {
+          setError(requestError.message || "Unable to load dashboard data.");
+        }
+      });
+
+    return () => controller.abort();
+  }, [range, refreshKey]);
+
+  const hasCurrentData = dashboardData?.range === range;
+  const loading = !hasCurrentData && !error;
+  const metrics = hasCurrentData ? dashboardData.metrics : null;
+  const growth = hasCurrentData && Array.isArray(dashboardData.platformGrowth)
+    ? dashboardData.platformGrowth
+    : [];
+  const recentExams = hasCurrentData && Array.isArray(dashboardData.recentExams)
+    ? dashboardData.recentExams
+    : [];
+  const topStudents = hasCurrentData && Array.isArray(dashboardData.topStudents)
+    ? dashboardData.topStudents
+    : [];
+  const examStatus = hasCurrentData
+    ? dashboardData.examStatus
+    : { total: 0, completed: 0, ongoing: 0, upcoming: 0, draft: 0 };
+
+  const refresh = () => {
+    setError("");
+    setRefreshKey((current) => current + 1);
+  };
+
+  const statValue = (key) => {
+    if (!metrics) return loading ? "…" : "—";
+    return formatNumber(metrics[key]);
+  };
+
+  const statusItems = [
+    { key: "completed", label: "Completed", color: "#23e640", className: "legend-green" },
+    { key: "ongoing", label: "Ongoing", color: "#09b8f4", className: "legend-cyan" },
+    { key: "upcoming", label: "Upcoming", color: "#ffca16", className: "legend-yellow" },
+    { key: "draft", label: "Draft", color: "#ed3146", className: "legend-red" },
+  ];
+  const statusTotal = Number(examStatus.total || 0);
+  let statusOffset = 0;
+  const statusStops = statusItems.map((item) => {
+    const count = Number(examStatus[item.key] || 0);
+    const start = statusOffset;
+    statusOffset += statusTotal > 0 ? (count / statusTotal) * 100 : 0;
+    return `${item.color} ${start}% ${statusOffset}%`;
+  });
+  const statusDonutStyle = {
+    background: statusTotal > 0
+      ? `conic-gradient(${statusStops.join(", ")})`
+      : "conic-gradient(#30204f 0 100%)",
+  };
+
+  const largestValue = Math.max(
+    1,
+    ...growth.flatMap((point) => [Number(point.students || 0), Number(point.exams || 0)])
+  );
+  const magnitude = 10 ** Math.floor(Math.log10(largestValue));
+  const normalizedMaximum = largestValue / magnitude;
+  const niceMultiple = normalizedMaximum <= 1 ? 1 : normalizedMaximum <= 2 ? 2 : normalizedMaximum <= 5 ? 5 : 10;
+  const chartMaximum = Math.max(5, niceMultiple * magnitude);
+  const chartX = (index) => growth.length <= 1 ? 319 : 10 + (618 * index) / (growth.length - 1);
+  const chartY = (value) => 210 - (Number(value || 0) / chartMaximum) * 190;
+  const studentLine = growth.map((point, index) => `${chartX(index)},${chartY(point.students)}`).join(" ");
+  const examLine = growth.map((point, index) => `${chartX(index)},${chartY(point.exams)}`).join(" ");
+  const areaPoints = growth.length
+    ? `${studentLine} ${chartX(growth.length - 1)},210 ${chartX(0)},210`
+    : "";
+  const yLabels = Array.from({ length: 6 }, (_, index) =>
+    Math.round((chartMaximum * (5 - index)) / 5).toLocaleString("en-IN")
+  );
+
   return (
     <div className="admin-page-stack">
       <PageHero page="dashboard" />
+      {error && (
+        <div className="admin-api-alert" role="alert">
+          <span>{error}</span>
+          <button type="button" onClick={refresh}>Retry</button>
+        </div>
+      )}
+      {loading && <div className="admin-api-loading" role="status">Loading live dashboard data from PostgreSQL…</div>}
+
       <StatGrid items={[
-        { title: "Total Students", value: "2,486", icon: Users, trend: "+12%", tone: "purple" },
-        { title: "Total Exams", value: "48", icon: FileText, trend: "+8%", tone: "blue" },
-        { title: "Total Quizzes", value: "126", icon: ClipboardCheck, trend: "+15%", tone: "cyan" },
-        { title: "Questions in Bank", value: "5,320", icon: CircleHelp, trend: "+20%", tone: "gold" },
+        { title: "Total Students", value: statValue("total_students"), icon: Users, tone: "purple" },
+        { title: "Total Exams", value: statValue("total_exams"), icon: FileText, tone: "blue" },
+        { title: "Total Quizzes", value: statValue("total_quizzes"), icon: ClipboardCheck, tone: "cyan" },
+        { title: "Questions in Bank", value: statValue("questions_in_bank"), icon: CircleHelp, tone: "gold" },
       ]} />
 
       <div className="admin-dashboard-middle">
         <Panel title="Platform Overview" icon={ChartNoAxesColumnIncreasing} className="admin-dashboard-chart-panel">
-          <div className="admin-chart-toolbar"><div className="admin-chart-legend"><span><i className="dot-purple" />Students</span><span><i className="dot-cyan" />Exams</span></div><SelectFilter label="Chart period" value={range} onChange={setRange} options={["Last 6 Months", "Last 30 Days", "This Year"]} /></div>
-          <div className="admin-line-chart">
-            <div className="admin-y-labels"><span>2,500</span><span>2,000</span><span>1,500</span><span>1,000</span><span>500</span><span>0</span></div>
-            <svg viewBox="0 0 640 230" preserveAspectRatio="none" role="img" aria-label="Sample student and exam growth chart">
-              {[20, 58, 96, 134, 172, 210].map((y) => <line key={y} x1="10" y1={y} x2="628" y2={y} className="chart-grid" />)}
-              <defs><linearGradient id="studentsArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#bd4dff" stopOpacity=".28" /><stop offset="1" stopColor="#bd4dff" stopOpacity="0" /></linearGradient></defs>
-              <polygon points="10,172 128,132 246,112 364,82 482,69 628,35 628,210 10,210" fill="url(#studentsArea)" />
-              <polyline points="10,172 128,132 246,112 364,82 482,69 628,35" className="students-line" />
-              <polyline points="10,196 128,183 246,175 364,153 482,142 628,119" className="exams-line" />
-              {bars.map((v, i) => <circle key={i} cx={10 + i * 123} cy={210 - v * 1.88} r="4.5" className="chart-student-dot" />)}
-            </svg>
-            <div className="admin-x-labels"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div>
+          <div className="admin-chart-toolbar">
+            <div className="admin-chart-legend">
+              <span><i className="dot-purple" />Students</span>
+              <span><i className="dot-cyan" />Exams</span>
+            </div>
+            <div className="admin-chart-controls">
+              <SelectFilter
+                label="Chart period"
+                value={range}
+                onChange={setRange}
+                options={[
+                  { value: "last_6_months", label: "Last 6 Months" },
+                  { value: "last_30_days", label: "Last 30 Days" },
+                  { value: "this_year", label: "This Year" },
+                ]}
+              />
+              <button type="button" className="admin-text-action" onClick={refresh} title="Refresh dashboard data" aria-label="Refresh dashboard data">
+                <RotateCcw size={15} />
+              </button>
+            </div>
           </div>
-          <div className="admin-chart-caption">Monthly growth trend · Demo dataset</div>
+          <div className="admin-line-chart">
+            <div className="admin-y-labels">{yLabels.map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}</div>
+            <svg viewBox="0 0 640 230" preserveAspectRatio="none" role="img" aria-label="Live cumulative student registrations and formal examinations">
+              {[20, 58, 96, 134, 172, 210].map((y) => <line key={y} x1="10" y1={y} x2="628" y2={y} className="chart-grid" />)}
+              <defs>
+                <linearGradient id="studentsArea" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0" stopColor="#bd4dff" stopOpacity=".28" />
+                  <stop offset="1" stopColor="#bd4dff" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+              {growth.length > 0 && (
+                <>
+                  <polygon points={areaPoints} fill="url(#studentsArea)" />
+                  <polyline points={studentLine} className="students-line" />
+                  <polyline points={examLine} className="exams-line" />
+                  {growth.map((point, index) => (
+                    <g key={`${point.label}-${index}`}>
+                      <circle cx={chartX(index)} cy={chartY(point.students)} r="4.5" className="chart-student-dot" />
+                      <circle cx={chartX(index)} cy={chartY(point.exams)} r="3.5" className="chart-exam-dot" />
+                    </g>
+                  ))}
+                </>
+              )}
+            </svg>
+            <div className="admin-x-labels">
+              {growth.map((point, index) => <span key={`${point.label}-${index}`}>{point.label}</span>)}
+            </div>
+          </div>
+          <div className="admin-chart-caption">
+            {hasCurrentData ? "Cumulative totals · Live PostgreSQL data" : "Waiting for live database data"}
+          </div>
         </Panel>
 
         <Panel title="Exam Status" icon={ClipboardCheck} className="admin-exam-status-panel">
-          <div className="admin-status-chart-layout"><div className="admin-status-donut"><div><strong>48</strong><span>Total Exams</span></div></div><div className="admin-status-legend"><span><i className="legend-green" />Completed <b>28 (58%)</b></span><span><i className="legend-cyan" />Ongoing <b>8 (17%)</b></span><span><i className="legend-yellow" />Upcoming <b>10 (21%)</b></span><span><i className="legend-red" />Draft <b>2 (4%)</b></span></div></div>
+          <div className="admin-status-chart-layout">
+            <div className="admin-status-donut" style={statusDonutStyle}>
+              <div><strong>{hasCurrentData ? formatNumber(statusTotal) : loading ? "…" : "—"}</strong><span>Total Exams</span></div>
+            </div>
+            <div className="admin-status-legend">
+              {statusItems.map((item) => {
+                const count = Number(examStatus[item.key] || 0);
+                const percentage = statusTotal > 0 ? Math.round((count / statusTotal) * 100) : 0;
+                return (
+                  <span key={item.key}>
+                    <i className={item.className} />{item.label}
+                    <b>{hasCurrentData ? `${formatNumber(count)} (${percentage}%)` : loading ? "…" : "—"}</b>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
         </Panel>
 
         <Panel title="Quick Actions" icon={Zap} className="admin-quick-panel">
@@ -322,37 +489,202 @@ function DashboardPage({ navigate }) {
 
       <div className="admin-dashboard-bottom">
         <Panel title="Recent Exams" icon={CalendarDays} action={<button className="admin-text-action" type="button" onClick={() => navigate("/admin/exams")}>View All <ChevronRight size={15} /></button>} className="admin-recent-exams-panel">
-          <div className="admin-compact-list">{recentExams.map((exam) => <div className="admin-compact-row" key={exam.id}><span className="admin-compact-icon"><FileText size={18} /></span><strong>{exam.title}</strong><span>{exam.date.split(" · ")[0]}</span><StatusBadge status={exam.status} /></div>)}</div>
+          <div className="admin-compact-list">
+            {recentExams.length ? recentExams.map((exam) => (
+              <div className="admin-compact-row" key={exam.id}>
+                <span className="admin-compact-icon"><FileText size={18} /></span>
+                <strong>{exam.title}</strong>
+                <span>{formatShortDate(exam.starts_at)}</span>
+                <StatusBadge status={displayStatus(exam.display_status)} />
+              </div>
+            )) : <div className="admin-dashboard-empty">{hasCurrentData ? "No examinations have been created yet." : loading ? "Loading recent examinations…" : "Recent examinations are unavailable."}</div>}
+          </div>
         </Panel>
+
         <Panel title="Top Performing Students" icon={Trophy} action={<button className="admin-text-action" type="button" onClick={() => navigate("/admin/students")}>View Students <ChevronRight size={15} /></button>} className="admin-top-performers-panel">
-          <div className="admin-top-student-list">{topStudents.map((student, index) => <div className="admin-top-student" key={student.id}><span className={`admin-rank-medal rank-${index + 1}`}>{index + 1}</span><span className="admin-mini-avatar">{student.name.charAt(0)}</span><strong>{student.name}</strong><b>{(3820 - index * 140).toLocaleString("en-IN")} XP</b><span className="admin-score-pill">{student.score}%</span></div>)}</div>
+          <div className="admin-top-student-list">
+            {topStudents.length ? topStudents.map((student, index) => {
+              const accuracy = student.average_percentage === null || student.average_percentage === undefined
+                ? null
+                : Number(student.average_percentage);
+              return (
+                <div className="admin-top-student" key={student.id}>
+                  <span className={`admin-rank-medal rank-${student.rank || index + 1}`}>{student.rank || index + 1}</span>
+                  <span className="admin-mini-avatar">{(student.full_name || "S").charAt(0).toUpperCase()}</span>
+                  <strong>{student.full_name || "Unnamed student"}</strong>
+                  <b>{formatNumber(student.total_xp)} XP</b>
+                  <span className="admin-score-pill">{accuracy === null ? "No results" : `${accuracy.toFixed(0)}%`}</span>
+                </div>
+              );
+            }) : <div className="admin-dashboard-empty">{hasCurrentData ? "No active students are available." : loading ? "Loading student rankings…" : "Student rankings are unavailable."}</div>}
+          </div>
         </Panel>
       </div>
-      <EmptySampleNote />
+
+      {hasCurrentData && dashboardData.generatedAt && (
+        <div className="admin-live-data-note"><CheckCircle2 size={15} /> Live dashboard data · PostgreSQL · Updated {new Date(dashboardData.generatedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</div>
+      )}
     </div>
   );
 }
 
-function StudentsPage({ students, setStudents, openDialog, openConfirm }) {
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function mapAdminStudent(student) {
+  return {
+    ...student,
+    name: student.full_name,
+    status: student.is_active ? "Active" : "Inactive",
+    active_institution_count: Number(student.active_institution_count || 0),
+    total_xp: Number(student.total_xp || 0),
+    level: Number(student.level || 1),
+  };
+}
+
+function StudentsPage({ students, setStudents, openDialog, showToast }) {
   const [search, setSearch] = useState("");
-  const [department, setDepartment] = useState("All Departments");
-  const [year, setYear] = useState("All Years");
-  const filtered = useMemo(() => students.filter((student) => `${student.name} ${student.roll} ${student.email}`.toLowerCase().includes(search.toLowerCase()) && (department === "All Departments" || student.department === department) && (year === "All Years" || student.year.startsWith(year))), [students, search, department, year]);
-  const active = students.filter((student) => student.status === "Active").length;
+  const [searchTerm, setSearchTerm] = useState("");
+  const [status, setStatus] = useState("all");
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 5, total: 0, totalPages: 1 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0 });
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [busyStudentId, setBusyStudentId] = useState(null);
+  const limit = 5;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearchTerm(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchAdminStudents({ page, limit, search: searchTerm, status }, { signal: controller.signal })
+      .then((result) => {
+        setStudents(result.items.map(mapAdminStudent));
+        setPagination(result.pagination);
+        setError("");
+      })
+      .catch((requestError) => {
+        if (requestError.name !== "AbortError") setError(requestError.message || "Unable to load students.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [page, limit, searchTerm, status, refreshKey, setStudents]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      fetchAdminStudents({ page: 1, limit: 1, status: "all" }, { signal: controller.signal }),
+      fetchAdminStudents({ page: 1, limit: 1, status: "active" }, { signal: controller.signal }),
+      fetchAdminStudents({ page: 1, limit: 1, status: "inactive" }, { signal: controller.signal }),
+    ]).then(([all, active, inactive]) => {
+      setStats({ total: all.pagination.total, active: active.pagination.total, inactive: inactive.pagination.total });
+    }).catch((requestError) => {
+      if (requestError.name !== "AbortError") setError(requestError.message || "Unable to load student statistics.");
+    });
+    return () => controller.abort();
+  }, [refreshKey]);
+
+  const handleSearch = (value) => {
+    setLoading(true);
+    setPage(1);
+    setSearch(value);
+  };
+
+  const handleStatus = (value) => {
+    setLoading(true);
+    setPage(1);
+    setStatus(value);
+  };
+
+  const handlePageChange = (nextPage) => {
+    setLoading(true);
+    setPage(nextPage);
+  };
+
+  const handleRefresh = () => {
+    setLoading(true);
+    setRefreshKey((value) => value + 1);
+  };
+
+  const handleView = async (row) => {
+    try {
+      const student = await fetchAdminStudent(row.id);
+      const institution = student.institutions?.[0] || {};
+      openDialog("view-student", {
+        "Full name": student.full_name,
+        "Email address": student.email,
+        "Account status": student.is_active ? "Active" : "Inactive",
+        "Registered on": formatDate(student.created_at),
+        "Total XP": Number(student.total_xp || 0),
+        "Level": Number(student.level || 1),
+        "Current streak": Number(student.current_streak || 0),
+        "Longest streak": Number(student.longest_streak || 0),
+        "Institution": institution.institution_name || "Not linked",
+        "Student identifier": institution.student_identifier || "—",
+        "Department": institution.department || "—",
+        "Course / programme": institution.course_or_program || "—",
+        "Academic year": institution.academic_year || "—",
+        "Total attempts": Number(student.attempts?.total_attempts || 0),
+        "Completed attempts": Number(student.attempts?.completed_attempts || 0),
+      });
+    } catch (requestError) {
+      showToast(requestError.message || "Unable to load student details.");
+    }
+  };
+
+  const handleStatusToggle = async (student) => {
+    const nextActive = !student.is_active;
+    setBusyStudentId(student.id);
+    try {
+      const updated = await updateAdminStudentStatus(student.id, nextActive);
+      setStudents((current) => current.map((item) => item.id === student.id ? mapAdminStudent({ ...item, ...updated }) : item));
+      setRefreshKey((value) => value + 1);
+      showToast(nextActive ? "Student account activated." : "Student account deactivated; active sessions were revoked.");
+    } catch (requestError) {
+      showToast(requestError.message || "Unable to update student status.");
+    } finally {
+      setBusyStudentId(null);
+    }
+  };
+
   const cols = [
-    { key: "name", label: "Student", render: (value, row) => <div className="admin-person-cell"><span className="admin-mini-avatar">{value.charAt(0)}</span><span><strong>{value}</strong><small>{row.email}</small></span></div> },
-    { key: "roll", label: "Roll Number" }, { key: "department", label: "Department" }, { key: "year", label: "Year / Sem" }, { key: "exams", label: "Exams Taken" }, { key: "score", label: "Avg. Score", render: (value) => <div className="admin-score-progress"><strong>{value}%</strong><span><i style={{ width: `${value}%` }} /></span></div> }, { key: "status", label: "Status", render: (value) => <StatusBadge status={value} /> },
+    { key: "name", label: "Student", render: (value, row) => <div className="admin-person-cell"><span className="admin-mini-avatar">{(value || "S").charAt(0).toUpperCase()}</span><span><strong>{value || "Unnamed student"}</strong><small>{row.email}</small></span></div> },
+    { key: "active_institution_count", label: "Institutions", render: (value) => Number(value) > 0 ? `${value} active` : "Not linked" },
+    { key: "level", label: "Level", render: (value) => <span className="admin-score-pill">Level {value}</span> },
+    { key: "total_xp", label: "Total XP", render: (value) => `${Number(value || 0).toLocaleString("en-IN")} XP` },
+    { key: "created_at", label: "Registered", render: (value) => formatDate(value) },
+    { key: "status", label: "Account", render: (value, row) => <div className="admin-student-status-cell"><StatusBadge status={value} /><button type="button" className={`admin-student-toggle ${row.is_active ? "deactivate" : "activate"}`} onClick={() => handleStatusToggle(row)} disabled={busyStudentId === row.id}>{busyStudentId === row.id ? "Saving…" : row.is_active ? "Deactivate" : "Activate"}</button></div> },
   ];
+
   return (
     <div className="admin-page-stack">
       <PageHero page="students" />
-      <StatGrid items={[{ title: "Total Students", value: students.length.toLocaleString("en-IN"), icon: Users, tone: "purple" }, { title: "Active Students", value: active.toLocaleString("en-IN"), icon: CheckCircle2, trend: "+8%", tone: "green" }, { title: "Inactive Students", value: (students.length - active).toString(), icon: UserRound, tone: "red" }, { title: "Top Performers", value: students.filter((s) => s.score >= 90).length.toString(), icon: Award, tone: "gold" }]} />
-      <Toolbar search={search} setSearch={setSearch} placeholder="Search by name, roll number or email..." filters={[{ label: "Department", value: department, onChange: setDepartment, options: ["All Departments", "Computer Science", "Information Tech", "Electronics", "Mechanical"] }, { label: "Year", value: year, onChange: setYear, options: ["All Years", "III", "II", "I", "IV"] }]}>
-        <PrimaryButton onClick={() => openDialog("student")} icon={Plus}>Add Student</PrimaryButton>
-        <SecondaryButton icon={Upload} onClick={() => openDialog("import-students")}>Import CSV</SecondaryButton>
+      <StatGrid items={[
+        { title: "Total Students", value: stats.total.toLocaleString("en-IN"), icon: Users, tone: "purple" },
+        { title: "Active Students", value: stats.active.toLocaleString("en-IN"), icon: CheckCircle2, tone: "green" },
+        { title: "Inactive Students", value: stats.inactive.toLocaleString("en-IN"), icon: UserRound, tone: "red" },
+        { title: "Students on This Page", value: students.length.toLocaleString("en-IN"), icon: GraduationCap, tone: "gold" },
+      ]} />
+      <Toolbar search={search} setSearch={handleSearch} placeholder="Search students by name or email..." filters={[{ label: "Account status", value: status, onChange: handleStatus, options: [{ value: "all", label: "All Students" }, { value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }] }]}> 
+        <SecondaryButton icon={RotateCcw} onClick={handleRefresh}>Refresh</SecondaryButton>
       </Toolbar>
-      <Panel title="Students Directory" icon={Users} className="admin-table-panel"><DataTable columns={cols} rows={filtered} onView={(row) => openDialog("view-student", row)} onEdit={(row) => openDialog("student", row)} onDelete={(row) => openConfirm("student", row, () => setStudents((items) => items.filter((item) => item.id !== row.id)))} emptyText="No students match your search" /></Panel>
-      <EmptySampleNote />
+      <div className="admin-students-info">Student accounts are created through Student Registration. Admins can review account details and activate or deactivate existing students.</div>
+      {error && <div className="admin-api-alert" role="alert">{error}</div>}
+      {loading && <div className="admin-api-loading" role="status">Loading student records from PostgreSQL…</div>}
+      <Panel title="Students Directory" icon={Users} className="admin-table-panel">
+        <DataTable columns={cols} rows={students} onView={handleView} emptyText={loading ? "Loading student records" : "No students match your search"} serverPagination={pagination} onPageChange={handlePageChange} />
+      </Panel>
+      <div className="admin-live-data-note"><CheckCircle2 size={15} /> Live student accounts · PostgreSQL</div>
     </div>
   );
 }
@@ -615,7 +947,7 @@ function ConfirmDialog({ confirm, onClose }) {
 }
 
 function LogoutModal({ onCancel, onConfirm }) {
-  return <div className="admin-modal-backdrop logout-backdrop"><section className="admin-logout-modal" role="alertdialog" aria-modal="true" aria-labelledby="logout-title"><button type="button" className="admin-logout-close" onClick={onCancel} aria-label="Close"><X size={22} /></button><div className="admin-logout-art"><div className="logout-door"><LogOut size={55} /></div><span className="logout-laurel left">❧</span><span className="logout-laurel right">❧</span><span className="logout-rays">✦</span></div><h2 id="logout-title">Logout from <em>Admin Portal?</em></h2><p>Are you sure you want to sign out from Champion Arena?<br />You can log in again anytime.</p><div className="admin-logout-actions"><button type="button" className="admin-secondary-button" onClick={onCancel}>Cancel</button><button type="button" className="admin-primary-button" onClick={onConfirm}><LogOut size={20} />Logout</button></div><small>Frontend preview · no server session will be changed</small></section></div>;
+  return <div className="admin-modal-backdrop logout-backdrop"><section className="admin-logout-modal" role="alertdialog" aria-modal="true" aria-labelledby="logout-title"><button type="button" className="admin-logout-close" onClick={onCancel} aria-label="Close"><X size={22} /></button><div className="admin-logout-art"><div className="logout-door"><LogOut size={55} /></div><span className="logout-laurel left">❧</span><span className="logout-laurel right">❧</span><span className="logout-rays">✦</span></div><h2 id="logout-title">Logout from <em>Admin Portal?</em></h2><p>Are you sure you want to sign out from Champion Arena?<br />You can log in again anytime.</p><div className="admin-logout-actions"><button type="button" className="admin-secondary-button" onClick={onCancel}>Cancel</button><button type="button" className="admin-primary-button" onClick={onConfirm}><LogOut size={20} />Logout</button></div><small>Your Admin session will be securely closed.</small></section></div>;
 }
 
 function downloadCsv(rows, filename) {
@@ -642,7 +974,7 @@ export default function AdminDashboard() {
   const [dialog, setDialog] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [toast, setToast] = useState("");
-  const [students, setStudents] = useState(initialStudents);
+  const [students, setStudents] = useState([]);
   const [exams, setExams] = useState(initialExams);
   const [questions, setQuestions] = useState(initialQuestions);
   const [quizzes, setQuizzes] = useState(initialQuizzes);
@@ -693,8 +1025,12 @@ export default function AdminDashboard() {
     try {
       await logoutSession();
       navigate("/login", { replace: true });
-    } catch {
-      showToast("Logout failed. Check the connection and try again.");
+    } catch (requestError) {
+      if (requestError.status === 401) {
+        navigate("/login", { replace: true });
+        return;
+      }
+      showToast(requestError.message || "Unable to sign out. Please try again.");
     }
   };
 
@@ -706,7 +1042,7 @@ export default function AdminDashboard() {
         <main className="admin-main-content">
           <div className="admin-content-inner">
             {page === "dashboard" && <DashboardPage navigate={navigate} />}
-            {page === "students" && <StudentsPage students={students} setStudents={setStudents} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
+            {page === "students" && <StudentsPage students={students} setStudents={setStudents} openDialog={(type, item) => setDialog({ type, item })} showToast={showToast} />}
             {page === "exams" && <ExamsPage exams={exams} setExams={setExams} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
             {page === "question-bank" && <QuestionBankPage questions={questions} setQuestions={setQuestions} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
             {page === "quizzes" && <QuizzesPage quizzes={quizzes} setQuizzes={setQuizzes} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
@@ -714,7 +1050,7 @@ export default function AdminDashboard() {
             {page === "achievements" && <AchievementsPage achievements={achievements} setAchievements={setAchievements} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
             {page === "resources" && <ResourcesPage resources={resources} setResources={setResources} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
             {page === "settings" && <SettingsPage />}
-            <footer className="admin-page-foot"><span>Champion Arena · Admin Portal</span><DemoTag /></footer>
+            <footer className="admin-page-foot"><span>Champion Arena · Admin Portal</span>{page === "students" || page === "dashboard" ? <span className="admin-live-footer">Live API connection</span> : <DemoTag />}</footer>
           </div>
         </main>
       </div>
