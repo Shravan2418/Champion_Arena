@@ -6,7 +6,7 @@ import { fetchAdminStudents } from "../../services/adminStudentsApi";
 const toIso = (value) => (value ? new Date(value).toISOString() : null);
 const asList = (data) => (Array.isArray(data) ? data : data?.items || []);
 
-function Modal({ title, onClose, children }) {
+export function Modal({ title, onClose, children }) {
   return (
     <div className="admin-modal-backdrop">
       <section className="admin-modal" role="dialog" aria-modal="true" aria-label={title}>

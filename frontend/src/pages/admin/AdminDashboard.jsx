@@ -52,6 +52,7 @@ import { fetchAdminStudents, fetchAdminStudent, updateAdminStudentStatus } from 
 import { logoutSession } from "../../services/sessionApi";
 import { fetchAdminDashboard } from "../../services/adminDashboardApi";
 import ExamManagerPage from "./ExamManagerPage";
+import InstitutionsManager from "./InstitutionsManager";
 import QuestionBankPage from "./QuestionBankPage";
 import "../../styles/admin.css";
 import "../../styles/admin-students.css";
@@ -880,6 +881,7 @@ export default function AdminDashboard() {
   const [confirm, setConfirm] = useState(null);
   const [toast, setToast] = useState("");
   const [students, setStudents] = useState([]);
+  const [studentsVersion, setStudentsVersion] = useState(0);
   const [achievements, setAchievements] = useState(initialAchievements);
   const [resources, setResources] = useState(initialResources);
 
@@ -930,7 +932,8 @@ export default function AdminDashboard() {
         <main className="admin-main-content">
           <div className="admin-content-inner">
             {page === "dashboard" && <DashboardPage navigate={navigate} />}
-            {page === "students" && <StudentsPage students={students} setStudents={setStudents} openDialog={(type, item) => setDialog({ type, item })} showToast={showToast} />}
+            {page === "students" && <InstitutionsManager onClose={() => setStudentsVersion((v) => v + 1)} />}
+            {page === "students" && <StudentsPage key={studentsVersion} students={students} setStudents={setStudents} openDialog={(type, item) => setDialog({ type, item })} showToast={showToast} />}
             {page === "exams" && <ExamManagerPage key="formal" mode="formal" hero={<PageHero page="exams" />} />}
             {page === "question-bank" && <QuestionBankPage hero={<PageHero page="question-bank" />} showToast={showToast} />}
             {page === "quizzes" && <ExamManagerPage key="practice" mode="practice" hero={<PageHero page="quizzes" />} />}
