@@ -2,6 +2,15 @@
 const pool = require("../../config/database");
 
 // Find user by email
+const updatePasswordHash = async (userId, oldHash, newHash) => {
+    await pool.query(
+        `UPDATE users
+         SET password_hash = $3, updated_at = NOW()
+         WHERE id = $1 AND password_hash = $2`,
+        [userId, oldHash, newHash]
+    );
+};
+
 const findUserByEmail = async (email) => {
     const result = await pool.query(
         `SELECT
@@ -247,6 +256,7 @@ const revokeSessionByHash = async (tokenHash) => {
 
 module.exports = {
     findUserByEmail,
+    updatePasswordHash,
     createStudentWithSession,
     createSession,
     findActiveSessionByHash,

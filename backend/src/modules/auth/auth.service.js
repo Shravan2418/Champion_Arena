@@ -3,6 +3,11 @@ const crypto = require("crypto");
 
 const repository = require("./auth.repository");
 const AppError = require("../../utils/AppError");
+const {
+    hashPassword,
+    verifyPassword,
+    isLegacyHash,
+} = require("../../utils/password");
 
 const SESSION_TTL_HOURS = Number(
     process.env.SESSION_TTL_HOURS || 24
@@ -11,21 +16,6 @@ const SESSION_TTL_HOURS = Number(
 if (!Number.isFinite(SESSION_TTL_HOURS) || SESSION_TTL_HOURS <= 0) {
     throw new Error("SESSION_TTL_HOURS must be a positive number");
 }
-
-// Requested MD5 format: demonstration use only.
-const hashPassword = (password) =>
-    crypto.createHash("md5").update(password, "utf8").digest("hex");
-
-const verifyPassword = (password, storedHash) => {
-    if (!/^[a-f0-9]{32}$/i.test(storedHash?.trim() || "")) {
-        return false;
-    }
-
-    const expected = Buffer.from(hashPassword(password), "hex");
-    const actual = Buffer.from(storedHash.trim(), "hex");
-
-    return crypto.timingSafeEqual(actual, expected);
-};
 
 // Session tokens are random; only their SHA-256 hashes are stored.
 const hashSessionToken = (token) =>
@@ -76,7 +66,7 @@ const registerStudent = async (data, metadata = {}) => {
         academicYear,
     } = data;
 
-    const passwordHash = hashPassword(password);
+    const passwordHash = await hashPassword(password);
 
     const sessionToken = generateSessionToken();
     const sessionTokenHash = hashSessionToken(sessionToken);
@@ -141,17 +131,31 @@ const login = async ({ email, password }, expectedRole, metadata = {}) => {
 
     const user = await repository.findUserByEmail(email);
 
+    const passwordMatches = await verifyPassword(password, user?.password_hash);
+
     if (
-        !user ||
+        !passwordMatches ||
         !user.is_active ||
-        user.role !== expectedRole ||
-        !verifyPassword(password, user.password_hash)
+        user.role !== expectedRole
     ) {
         throw new AppError(
             "Invalid email or password",
             401,
             "INVALID_CREDENTIALS"
         );
+    }
+
+    if (isLegacyHash(user.password_hash)) {
+        try {
+            await repository.updatePasswordHash(
+                user.id,
+                user.password_hash,
+                await hashPassword(password)
+            );
+        } catch (error) {
+            // The password was correct, so a failed upgrade must not block login.
+            console.error("Password hash upgrade failed:", error.message);
+        }
     }
 
     const safeUser = {

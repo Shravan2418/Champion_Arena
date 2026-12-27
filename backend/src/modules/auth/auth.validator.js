@@ -24,7 +24,12 @@ const registerSchema = z.object({
 
     password: z.string()
         .min(8, "Password must contain at least 8 characters")
-        .max(72),
+        .max(72)
+        // bcrypt ignores everything after 72 bytes.
+        .refine(
+            (value) => Buffer.byteLength(value, "utf8") <= 72,
+            "Password is too long"
+        ),
 
     institutionCode: optionalText(64),
     studentIdentifier: optionalText(80),

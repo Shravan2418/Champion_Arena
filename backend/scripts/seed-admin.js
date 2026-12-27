@@ -1,11 +1,8 @@
 
 require("dotenv").config();
 
-const crypto = require("crypto");
 const pool = require("../src/config/database");
-
-const hashPassword = (password) =>
-    crypto.createHash("md5").update(password, "utf8").digest("hex");
+const { hashPassword } = require("../src/utils/password");
 
 const main = async () => {
     // This seed script is deliberately restricted to local development.
@@ -35,7 +32,7 @@ const main = async () => {
         );
     }
 
-    const passwordHash = hashPassword(password);
+    const passwordHash = await hashPassword(password);
     const client = await pool.connect();
 
     try {

@@ -8,13 +8,15 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "seed:admin": "node scripts/seed-admin.js",
-    "seed:badges": "node scripts/seed-badges.js"
+    "seed:badges": "node scripts/seed-badges.js",
+    "migrate:passwords": "node scripts/migrate-passwords.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
