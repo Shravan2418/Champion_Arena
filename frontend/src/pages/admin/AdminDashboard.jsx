@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Bell,
@@ -26,8 +26,6 @@ import {
   ShieldCheck,
   Target,
   Zap,
-  Play,
-  Clock,
   RotateCcw,
   Save,
   Palette,
@@ -53,6 +51,7 @@ import { adminNavigation } from "../../components/admin/adminNavigation";
 import { fetchAdminStudents, fetchAdminStudent, updateAdminStudentStatus } from "../../services/adminStudentsApi";
 import { logoutSession } from "../../services/sessionApi";
 import { fetchAdminDashboard } from "../../services/adminDashboardApi";
+import ExamManagerPage from "./ExamManagerPage";
 import QuestionBankPage from "./QuestionBankPage";
 import "../../styles/admin.css";
 import "../../styles/admin-students.css";
@@ -65,22 +64,6 @@ const initialStudents = [
   { id: 3, name: "Vishnu S.", email: "vishnu@example.edu", roll: "21IT012", department: "Information Tech", year: "III / V", exams: 11, score: 92, status: "Active" },
   { id: 4, name: "Priya D.", email: "priya@example.edu", roll: "22CS017", department: "Computer Science", year: "II / III", exams: 10, score: 91, status: "Active" },
   { id: 5, name: "Rohan K.", email: "rohan@example.edu", roll: "22IT031", department: "Information Tech", year: "II / III", exams: 10, score: 89, status: "Active" },
-];
-
-const initialExams = [
-  { id: 1, title: "DBMS Internal Test", subject: "DBMS", type: "Exam", date: "Nov 15, 2026 · 10:00 AM", duration: "90 min", questions: 50, status: "Ongoing" },
-  { id: 2, title: "Operating Systems Quiz", subject: "OS", type: "Quiz", date: "Nov 17, 2026 · 2:00 PM", duration: "30 min", questions: 20, status: "Upcoming" },
-  { id: 3, title: "Aptitude Test", subject: "Aptitude", type: "Exam", date: "Nov 20, 2026 · 11:00 AM", duration: "60 min", questions: 40, status: "Upcoming" },
-  { id: 4, title: "CN Practice Quiz", subject: "CN", type: "Quiz", date: "Nov 22, 2026 · 4:00 PM", duration: "30 min", questions: 25, status: "Draft" },
-  { id: 5, title: "Data Structures Exam", subject: "DS", type: "Exam", date: "Nov 10, 2026 · 10:00 AM", duration: "120 min", questions: 60, status: "Completed" },
-];
-
-const initialQuizzes = [
-  { id: 1, title: "DBMS Quick Quiz", subject: "DBMS", questions: 20, duration: "20 min", difficulty: "Medium", status: "Active", attempts: 1240, average: 78 },
-  { id: 2, title: "Operating Systems Basics", subject: "OS", questions: 15, duration: "15 min", difficulty: "Easy", status: "Active", attempts: 2015, average: 84 },
-  { id: 3, title: "Aptitude Practice Set", subject: "Aptitude", questions: 30, duration: "30 min", difficulty: "Hard", status: "Scheduled", attempts: 0, average: 0 },
-  { id: 4, title: "CN Concepts Quiz", subject: "CN", questions: 25, duration: "25 min", difficulty: "Medium", status: "Completed", attempts: 1890, average: 81 },
-  { id: 5, title: "Data Structures Quiz", subject: "DS", questions: 20, duration: "20 min", difficulty: "Easy", status: "Completed", attempts: 1560, average: 86 },
 ];
 
 const initialResults = [
@@ -681,49 +664,6 @@ function StudentsPage({ students, setStudents, openDialog, showToast }) {
   );
 }
 
-function ExamsPage({ exams, setExams, openDialog, openConfirm }) {
-  const [search, setSearch] = useState("");
-  const [subject, setSubject] = useState("All Subjects");
-  const [status, setStatus] = useState("All Status");
-  const filtered = useMemo(() => exams.filter((exam) => `${exam.title} ${exam.subject} ${exam.type}`.toLowerCase().includes(search.toLowerCase()) && (subject === "All Subjects" || exam.subject === subject) && (status === "All Status" || exam.status === status)), [exams, search, subject, status]);
-  const cols = [
-    { key: "title", label: "Exam Title", render: (value) => <div className="admin-title-cell"><span className="admin-table-icon"><FileText size={18} /></span><strong>{value}</strong></div> },
-    { key: "subject", label: "Subject", render: (value) => <span className="admin-subject-chip">{value}</span> },
-    { key: "type", label: "Type" }, { key: "date", label: "Date & Time" }, { key: "duration", label: "Duration" }, { key: "questions", label: "Questions" }, { key: "status", label: "Status", render: (value) => <StatusBadge status={value} /> },
-  ];
-  return (
-    <div className="admin-page-stack">
-      <PageHero page="exams" />
-      <StatGrid items={[{ title: "Total Exams", value: exams.length.toString(), icon: CalendarDays, tone: "purple" }, { title: "Ongoing Exams", value: exams.filter((e) => e.status === "Ongoing").length.toString(), icon: Play, tone: "green" }, { title: "Upcoming Exams", value: exams.filter((e) => e.status === "Upcoming").length.toString(), icon: Clock, tone: "gold" }, { title: "Completed Exams", value: exams.filter((e) => e.status === "Completed").length.toString(), icon: CheckCircle2, tone: "cyan" }]} />
-      <Toolbar search={search} setSearch={setSearch} placeholder="Search exam by title, subject or code..." filters={[{ label: "Subject", value: subject, onChange: setSubject, options: ["All Subjects", "DBMS", "OS", "Aptitude", "CN", "DS"] }, { label: "Status", value: status, onChange: setStatus, options: ["All Status", "Ongoing", "Upcoming", "Draft", "Completed"] }, { label: "Term", value: "All Terms", onChange: () => {}, options: ["All Terms", "2026–2027", "2025–2026"] }]}>
-        <PrimaryButton onClick={() => openDialog("exam")} icon={Plus}>Create Exam</PrimaryButton>
-      </Toolbar>
-      <Panel title="Examinations" icon={CalendarDays} className="admin-table-panel"><DataTable columns={cols} rows={filtered} onView={(row) => openDialog("view-exam", row)} onEdit={(row) => openDialog("exam", row)} onDelete={(row) => openConfirm("exam", row, () => setExams((items) => items.filter((item) => item.id !== row.id)))} /></Panel>
-      <EmptySampleNote />
-    </div>
-  );
-}
-
-function QuizzesPage({ quizzes, setQuizzes, openDialog, openConfirm }) {
-  const [search, setSearch] = useState("");
-  const [subject, setSubject] = useState("All Subjects");
-  const [difficulty, setDifficulty] = useState("All Difficulty");
-  const [status, setStatus] = useState("All Status");
-  const filtered = useMemo(() => quizzes.filter((q) => `${q.title} ${q.subject}`.toLowerCase().includes(search.toLowerCase()) && (subject === "All Subjects" || q.subject === subject) && (difficulty === "All Difficulty" || q.difficulty === difficulty) && (status === "All Status" || q.status === status)), [quizzes, search, subject, difficulty, status]);
-  const cols = [
-    { key: "title", label: "Quiz Title", render: (value) => <div className="admin-title-cell"><span className="admin-table-icon"><Layers size={18} /></span><strong>{value}</strong></div> }, { key: "subject", label: "Subject", render: (value) => <span className="admin-subject-chip">{value}</span> }, { key: "questions", label: "Questions" }, { key: "duration", label: "Duration" }, { key: "difficulty", label: "Difficulty", render: (value) => <span className={`admin-difficulty ${value.toLowerCase()}`}>{value}</span> }, { key: "status", label: "Status", render: (value) => <StatusBadge status={value} /> }, { key: "attempts", label: "Attempts", render: (value) => value ? value.toLocaleString("en-IN") : "—" }, { key: "average", label: "Avg. Score", render: (value) => value ? `${value}%` : "—" },
-  ];
-  return (
-    <div className="admin-page-stack">
-      <PageHero page="quizzes" />
-      <StatGrid items={[{ title: "Total Quizzes", value: quizzes.length.toString(), icon: Layers, tone: "purple" }, { title: "Active Quizzes", value: quizzes.filter((q) => q.status === "Active").length.toString(), icon: Play, tone: "green" }, { title: "Scheduled", value: quizzes.filter((q) => q.status === "Scheduled").length.toString(), icon: CalendarDays, tone: "gold" }, { title: "Completed", value: quizzes.filter((q) => q.status === "Completed").length.toString(), icon: CheckCircle2, tone: "cyan" }]} />
-      <Toolbar search={search} setSearch={setSearch} placeholder="Search quiz by title, subject or code..." filters={[{ label: "Subject", value: subject, onChange: setSubject, options: ["All Subjects", "DBMS", "OS", "Aptitude", "CN", "DS"] }, { label: "Difficulty", value: difficulty, onChange: setDifficulty, options: ["All Difficulty", "Easy", "Medium", "Hard"] }, { label: "Status", value: status, onChange: setStatus, options: ["All Status", "Active", "Scheduled", "Completed", "Draft"] }]}><PrimaryButton onClick={() => openDialog("quiz")} icon={Plus}>Create Quiz</PrimaryButton></Toolbar>
-      <Panel title="Quiz Catalogue" icon={Layers} className="admin-table-panel"><DataTable columns={cols} rows={filtered} onView={(row) => openDialog("view-quiz", row)} onEdit={(row) => openDialog("quiz", row)} onDelete={(row) => openConfirm("quiz", row, () => setQuizzes((items) => items.filter((item) => item.id !== row.id)))} /></Panel>
-      <EmptySampleNote />
-    </div>
-  );
-}
-
 function ResultsPage({ openDialog }) {
   const [range, setRange] = useState("Last 30 Days");
   const [subject, setSubject] = useState("All Subjects");
@@ -940,8 +880,6 @@ export default function AdminDashboard() {
   const [confirm, setConfirm] = useState(null);
   const [toast, setToast] = useState("");
   const [students, setStudents] = useState([]);
-  const [exams, setExams] = useState(initialExams);
-  const [quizzes, setQuizzes] = useState(initialQuizzes);
   const [achievements, setAchievements] = useState(initialAchievements);
   const [resources, setResources] = useState(initialResources);
 
@@ -953,14 +891,6 @@ export default function AdminDashboard() {
     if (type === "student") {
       const item = { id, name: payload.name || "New Student", email: payload.email || "student@example.edu", roll: payload.roll || "—", department: payload.department || "Computer Science", year: payload.year || "I / I", exams: payload.exams || 0, score: Number(payload.score || 0), status: payload.status || "Active" };
       setStudents((items) => dialog.item ? items.map((row) => row.id === id ? item : row) : [...items, item]);
-    }
-    if (type === "exam") {
-      const item = { id, title: payload.title || "New Examination", subject: payload.subject || "DBMS", type: payload.type || "Exam", date: payload.date || "To be scheduled", duration: payload.duration || "60 min", questions: Number(payload.questions || 0), status: payload.status || "Draft", accessMode: payload.accessMode || "Public", questionSource: payload.questionSource || "Question Bank", attemptLimit: Number(payload.attemptLimit || 1), instructions: payload.instructions || "" };
-      setExams((items) => dialog.item ? items.map((row) => row.id === id ? item : row) : [...items, item]);
-    }
-    if (type === "quiz") {
-      const item = { id, title: payload.title || "New Quiz", subject: payload.subject || "DBMS", questions: Number(payload.questions || 0), duration: payload.duration || "20 min", difficulty: payload.difficulty || "Medium", status: payload.status || "Draft", attempts: 0, average: 0 };
-      setQuizzes((items) => dialog.item ? items.map((row) => row.id === id ? item : row) : [...items, item]);
     }
     if (type === "achievement") {
       const item = { id, title: payload.title || "New Achievement", category: payload.category || "Special", criteria: payload.criteria || "Complete the criteria", reward: Number(payload.reward || 0), earned: 0, status: payload.status || "Active", icon: "medal" };
@@ -1001,14 +931,14 @@ export default function AdminDashboard() {
           <div className="admin-content-inner">
             {page === "dashboard" && <DashboardPage navigate={navigate} />}
             {page === "students" && <StudentsPage students={students} setStudents={setStudents} openDialog={(type, item) => setDialog({ type, item })} showToast={showToast} />}
-            {page === "exams" && <ExamsPage exams={exams} setExams={setExams} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
+            {page === "exams" && <ExamManagerPage key="formal" mode="formal" hero={<PageHero page="exams" />} />}
             {page === "question-bank" && <QuestionBankPage hero={<PageHero page="question-bank" />} showToast={showToast} />}
-            {page === "quizzes" && <QuizzesPage quizzes={quizzes} setQuizzes={setQuizzes} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
+            {page === "quizzes" && <ExamManagerPage key="practice" mode="practice" hero={<PageHero page="quizzes" />} />}
             {page === "results" && <ResultsPage openDialog={(type, item) => setDialog({ type, item })} />}
             {page === "achievements" && <AchievementsPage achievements={achievements} setAchievements={setAchievements} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
             {page === "resources" && <ResourcesPage resources={resources} setResources={setResources} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
             {page === "settings" && <SettingsPage />}
-            <footer className="admin-page-foot"><span>Champion Arena · Admin Portal</span>{["students", "dashboard", "question-bank"].includes(page) ? <span className="admin-live-footer">Live API connection</span> : <DemoTag />}</footer>
+            <footer className="admin-page-foot"><span>Champion Arena · Admin Portal</span>{["students", "dashboard", "question-bank", "exams", "quizzes"].includes(page) ? <span className="admin-live-footer">Live API connection</span> : <DemoTag />}</footer>
           </div>
         </main>
       </div>

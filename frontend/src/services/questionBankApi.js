@@ -1,6 +1,6 @@
 import { API_BASE_URL } from "./apiConfig";
 
-async function request(path, { method = "GET", body } = {}) {
+export async function request(path, { method = "GET", body } = {}) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
     credentials: "include",
