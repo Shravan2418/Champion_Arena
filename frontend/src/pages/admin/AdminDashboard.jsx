@@ -42,7 +42,6 @@ import {
   LogOut,
   GraduationCap,
   FileText,
-  CircleX,
   ImageUp,
   Moon,
   Award,
@@ -54,6 +53,7 @@ import { adminNavigation } from "../../components/admin/adminNavigation";
 import { fetchAdminStudents, fetchAdminStudent, updateAdminStudentStatus } from "../../services/adminStudentsApi";
 import { logoutSession } from "../../services/sessionApi";
 import { fetchAdminDashboard } from "../../services/adminDashboardApi";
+import QuestionBankPage from "./QuestionBankPage";
 import "../../styles/admin.css";
 import "../../styles/admin-students.css";
 
@@ -73,14 +73,6 @@ const initialExams = [
   { id: 3, title: "Aptitude Test", subject: "Aptitude", type: "Exam", date: "Nov 20, 2026 · 11:00 AM", duration: "60 min", questions: 40, status: "Upcoming" },
   { id: 4, title: "CN Practice Quiz", subject: "CN", type: "Quiz", date: "Nov 22, 2026 · 4:00 PM", duration: "30 min", questions: 25, status: "Draft" },
   { id: 5, title: "Data Structures Exam", subject: "DS", type: "Exam", date: "Nov 10, 2026 · 10:00 AM", duration: "120 min", questions: 60, status: "Completed" },
-];
-
-const initialQuestions = [
-  { id: 1, question: "Which of the following is a property of a DBMS?", subject: "DBMS", topic: "Introduction", difficulty: "Medium", status: "Approved", source: "Question Bank" },
-  { id: 2, question: "The time complexity of binary search is ____.", subject: "DSA", topic: "Searching", difficulty: "Easy", status: "Approved", source: "Question Bank" },
-  { id: 3, question: "What is the primary purpose of normalization?", subject: "DBMS", topic: "Normalization", difficulty: "Hard", status: "Under Review", source: "Question Bank" },
-  { id: 4, question: "Which component manages process scheduling?", subject: "OS", topic: "Processes", difficulty: "Easy", status: "Approved", source: "Exam Specific" },
-  { id: 5, question: "Which data structure follows FIFO order?", subject: "DSA", topic: "Queues", difficulty: "Medium", status: "Rejected", source: "Question Bank" },
 ];
 
 const initialQuizzes = [
@@ -712,31 +704,6 @@ function ExamsPage({ exams, setExams, openDialog, openConfirm }) {
   );
 }
 
-function QuestionBankPage({ questions, setQuestions, openDialog, openConfirm }) {
-  const [search, setSearch] = useState("");
-  const [subject, setSubject] = useState("All Subjects");
-  const [difficulty, setDifficulty] = useState("All Difficulty");
-  const [status, setStatus] = useState("All Status");
-  const filtered = useMemo(() => questions.filter((q) => `${q.question} ${q.subject} ${q.topic}`.toLowerCase().includes(search.toLowerCase()) && (subject === "All Subjects" || q.subject === subject) && (difficulty === "All Difficulty" || q.difficulty === difficulty) && (status === "All Status" || q.status === status)), [questions, search, subject, difficulty, status]);
-  const cols = [
-    { key: "question", label: "Question (Preview)", render: (value) => <span className="admin-question-preview">{value}</span> }, { key: "subject", label: "Subject", render: (value) => <span className="admin-subject-chip">{value}</span> }, { key: "topic", label: "Topic" }, { key: "source", label: "Source" }, { key: "difficulty", label: "Difficulty", render: (value) => <span className={`admin-difficulty ${value.toLowerCase()}`}>{value}</span> }, { key: "status", label: "Status", render: (value) => <StatusBadge status={value} /> },
-  ];
-  return (
-    <div className="admin-page-stack">
-      <PageHero page="question-bank" />
-      <StatGrid items={[{ title: "Total Questions", value: questions.length.toLocaleString("en-IN"), icon: Layers, tone: "purple" }, { title: "Approved", value: questions.filter((q) => q.status === "Approved").length.toString(), icon: CheckCircle2, tone: "green" }, { title: "Under Review", value: questions.filter((q) => q.status === "Under Review").length.toString(), icon: Clock, tone: "gold" }, { title: "Rejected", value: questions.filter((q) => q.status === "Rejected").length.toString(), icon: CircleX, tone: "red" }]} />
-      <div className="admin-category-tabs"><button className="selected" type="button">All Questions</button><button type="button">By Subject</button><button type="button">By Topic</button><button type="button">By Difficulty</button><button type="button">By Type · MCQ only</button></div>
-      <Toolbar search={search} setSearch={setSearch} placeholder="Search question by keyword, ID or text..." filters={[{ label: "Subject", value: subject, onChange: setSubject, options: ["All Subjects", "DBMS", "DSA", "OS", "CN"] }, { label: "Difficulty", value: difficulty, onChange: setDifficulty, options: ["All Difficulty", "Easy", "Medium", "Hard"] }, { label: "Status", value: status, onChange: setStatus, options: ["All Status", "Approved", "Under Review", "Rejected"] }]}>
-        <PrimaryButton onClick={() => openDialog("question")} icon={Plus}>Add Question</PrimaryButton>
-        <SecondaryButton icon={Upload} onClick={() => openDialog("import-questions")}>Import CSV</SecondaryButton>
-      </Toolbar>
-      <Panel title="Question Catalogue" icon={CircleHelp} className="admin-table-panel"><DataTable columns={cols} rows={filtered} onView={(row) => openDialog("view-question", row)} onEdit={(row) => openDialog("question", row)} onDelete={(row) => openConfirm("question", row, () => setQuestions((items) => items.filter((item) => item.id !== row.id)))} /></Panel>
-      <div className="admin-mcq-rule"><ShieldCheck size={18} /><span>Question format enforced in the interface: single-correct MCQ with exactly four options and one correct answer.</span></div>
-      <EmptySampleNote />
-    </div>
-  );
-}
-
 function QuizzesPage({ quizzes, setQuizzes, openDialog, openConfirm }) {
   const [search, setSearch] = useState("");
   const [subject, setSubject] = useState("All Subjects");
@@ -909,7 +876,6 @@ function AdminModal({ dialog, onClose, onSave }) {
       } : {}),
     };
   });
-  const [selectedCorrect, setSelectedCorrect] = useState(dialog?.item?.correctOption || "A");
   if (!dialog) return null;
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const type = dialog.type;
@@ -918,12 +884,11 @@ function AdminModal({ dialog, onClose, onSave }) {
   const config = {
     student: { title: dialog.item ? "Edit Student" : "Add Student", fields: [{ key: "name", label: "Full Name", required: true }, { key: "email", label: "Email", required: true }, { key: "roll", label: "Roll Number", required: true }, { key: "department", label: "Department", options: ["Computer Science", "Information Tech", "Electronics", "Mechanical"] }, { key: "year", label: "Year / Semester", options: ["I / I", "II / III", "III / V", "IV / VII"] }, { key: "status", label: "Status", options: ["Active", "Inactive"] }] },
     exam: { title: dialog.item ? "Edit Examination" : "Create Examination", fields: [{ key: "title", label: "Exam Title", required: true }, { key: "subject", label: "Subject", options: ["DBMS", "OS", "Aptitude", "CN", "DSA"] }, { key: "type", label: "Type", options: ["Exam", "Quiz"] }, { key: "date", label: "Date & Time", required: true }, { key: "duration", label: "Duration", placeholder: "90 min" }, { key: "questions", label: "Question Count", type: "number" }, { key: "status", label: "Status", options: ["Draft", "Upcoming", "Ongoing", "Completed"] }, { key: "accessMode", label: "Access Type", options: ["Public", "Institution Code", "Assigned"] }, { key: "questionSource", label: "Question Source", options: ["Question Bank", "Exam Specific", "Mixed"] }, { key: "attemptLimit", label: "Attempt Limit", type: "number" }, { key: "instructions", label: "Instructions", type: "textarea" }] },
-    question: { title: dialog.item ? "Edit Question" : "Add Single-Correct MCQ", fields: [{ key: "question", label: "Question Text", type: "textarea", required: true }, { key: "subject", label: "Subject", options: ["DBMS", "DSA", "OS", "CN", "Aptitude"] }, { key: "topic", label: "Topic" }, { key: "difficulty", label: "Difficulty", options: ["Easy", "Medium", "Hard"] }, { key: "source", label: "Question Source", options: ["Question Bank", "Exam Specific"] }] },
     quiz: { title: dialog.item ? "Edit Quiz" : "Create Quiz", fields: [{ key: "title", label: "Quiz Title", required: true }, { key: "subject", label: "Subject", options: ["DBMS", "OS", "Aptitude", "CN", "DSA"] }, { key: "questions", label: "Number of Questions", type: "number" }, { key: "duration", label: "Duration", placeholder: "20 min" }, { key: "difficulty", label: "Difficulty", options: ["Easy", "Medium", "Hard"] }, { key: "status", label: "Status", options: ["Draft", "Active", "Scheduled", "Completed"] }] },
     achievement: { title: dialog.item ? "Edit Achievement" : "Create Achievement", fields: [{ key: "title", label: "Achievement Title", required: true }, { key: "category", label: "Category", options: ["Exam Based", "Quiz Based", "Performance", "Special"] }, { key: "criteria", label: "Unlock Criteria", type: "textarea", required: true }, { key: "reward", label: "XP Reward", type: "number" }, { key: "status", label: "Status", options: ["Active", "Inactive"] }] },
     resource: { title: dialog.item ? "Edit Resource" : "Upload Resource", fields: [{ key: "title", label: "Resource Title", required: true }, { key: "subject", label: "Subject", options: ["DBMS", "OS", "Aptitude", "CN", "DSA"] }, { key: "type", label: "Resource Type", options: ["Study Notes", "Question Paper", "Video Lecture", "E-Book", "Reference Link"] }, { key: "size", label: "File Size", placeholder: "e.g. 4.2 MB" }, { key: "status", label: "Status", options: ["Active", "Pending"] }] },
   }[type];
-  const importTitle = type === "import-students" ? "Import Students CSV" : "Import Questions CSV";
+  const importTitle = "Import Students CSV";
   const title = view ? "Record Details" : importMode ? importTitle : config?.title || "Details";
   const readOnly = view;
   const renderField = (field) => {
@@ -934,8 +899,8 @@ function AdminModal({ dialog, onClose, onSave }) {
     <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-dialog-title">
         <div className="admin-modal-header"><div><span className="admin-modal-eyebrow">CHAMPION ARENA · ADMIN</span><h2 id="admin-dialog-title">{title}</h2></div><button type="button" onClick={onClose} aria-label="Close dialog"><X size={21} /></button></div>
-        {importMode ? <div className="admin-modal-body"><div className="admin-import-drop"><Upload size={34} /><strong>Select a CSV file</strong><span>Choose a file from your device to preview the import workflow.</span><input type="file" accept=".csv,text/csv" /></div><p className="admin-form-help">Frontend-only preview: the selected file is not uploaded or imported into a database.</p></div> : type === "question" ? <div className="admin-modal-body"><div className="admin-form-grid">{config.fields.map(renderField)}</div><div className="admin-options-editor"><strong>Answer Options <small>Exactly four options · choose one correct answer</small></strong>{["A", "B", "C", "D"].map((option) => <label key={option}><input type="radio" name="correct-option" checked={selectedCorrect === option} onChange={() => setSelectedCorrect(option)} /><b>{option}</b><input placeholder={`Enter option ${option}`} readOnly={readOnly} value={form[`option${option}`] ?? ""} onChange={(e) => update(`option${option}`, e.target.value)} /></label>)}</div><p className="admin-form-help">This form demonstrates the single-correct MCQ rules in the frontend. Save only updates the local preview list.</p></div> : <div className="admin-modal-body"><div className="admin-form-grid">{config?.fields?.map(renderField)}{view && Object.entries(dialog.item || {}).filter(([key]) => !config?.fields?.some((field) => field.key === key)).map(([key, value]) => <label className="admin-form-field" key={key}>{key}<input readOnly value={String(value)} /></label>)}</div>{type === "resource" && <p className="admin-form-help">File storage is not connected. This only adds resource metadata to the current browser session.</p>}</div>}
-        <div className="admin-modal-footer"><SecondaryButton onClick={onClose}>{view || importMode ? "Close" : "Cancel"}</SecondaryButton>{!view && !importMode && <PrimaryButton icon={Save} onClick={() => onSave({ ...form, correctOption: selectedCorrect })}>Save Preview</PrimaryButton>}</div>
+        {importMode ? <div className="admin-modal-body"><div className="admin-import-drop"><Upload size={34} /><strong>Select a CSV file</strong><span>Choose a file from your device to preview the import workflow.</span><input type="file" accept=".csv,text/csv" /></div><p className="admin-form-help">Frontend-only preview: the selected file is not uploaded or imported into a database.</p></div> : <div className="admin-modal-body"><div className="admin-form-grid">{config?.fields?.map(renderField)}{view && Object.entries(dialog.item || {}).filter(([key]) => !config?.fields?.some((field) => field.key === key)).map(([key, value]) => <label className="admin-form-field" key={key}>{key}<input readOnly value={String(value)} /></label>)}</div>{type === "resource" && <p className="admin-form-help">File storage is not connected. This only adds resource metadata to the current browser session.</p>}</div>}
+        <div className="admin-modal-footer"><SecondaryButton onClick={onClose}>{view || importMode ? "Close" : "Cancel"}</SecondaryButton>{!view && !importMode && <PrimaryButton icon={Save} onClick={() => onSave(form)}>Save Preview</PrimaryButton>}</div>
       </section>
     </div>
   );
@@ -976,7 +941,6 @@ export default function AdminDashboard() {
   const [toast, setToast] = useState("");
   const [students, setStudents] = useState([]);
   const [exams, setExams] = useState(initialExams);
-  const [questions, setQuestions] = useState(initialQuestions);
   const [quizzes, setQuizzes] = useState(initialQuizzes);
   const [achievements, setAchievements] = useState(initialAchievements);
   const [resources, setResources] = useState(initialResources);
@@ -993,12 +957,6 @@ export default function AdminDashboard() {
     if (type === "exam") {
       const item = { id, title: payload.title || "New Examination", subject: payload.subject || "DBMS", type: payload.type || "Exam", date: payload.date || "To be scheduled", duration: payload.duration || "60 min", questions: Number(payload.questions || 0), status: payload.status || "Draft", accessMode: payload.accessMode || "Public", questionSource: payload.questionSource || "Question Bank", attemptLimit: Number(payload.attemptLimit || 1), instructions: payload.instructions || "" };
       setExams((items) => dialog.item ? items.map((row) => row.id === id ? item : row) : [...items, item]);
-    }
-    if (type === "question") {
-      const options = [payload.optionA, payload.optionB, payload.optionC, payload.optionD];
-      if (!payload.question?.trim() || options.some((option) => !option?.trim())) { showToast("Enter the question and all four options."); return; }
-      const item = { id, question: payload.question, options: { A: payload.optionA, B: payload.optionB, C: payload.optionC, D: payload.optionD }, correctOption: payload.correctOption || "A", subject: payload.subject || "DBMS", topic: payload.topic || "General", difficulty: payload.difficulty || "Medium", status: "Under Review", source: payload.source || "Question Bank" };
-      setQuestions((items) => dialog.item ? items.map((row) => row.id === id ? item : row) : [...items, item]);
     }
     if (type === "quiz") {
       const item = { id, title: payload.title || "New Quiz", subject: payload.subject || "DBMS", questions: Number(payload.questions || 0), duration: payload.duration || "20 min", difficulty: payload.difficulty || "Medium", status: payload.status || "Draft", attempts: 0, average: 0 };
@@ -1044,13 +1002,13 @@ export default function AdminDashboard() {
             {page === "dashboard" && <DashboardPage navigate={navigate} />}
             {page === "students" && <StudentsPage students={students} setStudents={setStudents} openDialog={(type, item) => setDialog({ type, item })} showToast={showToast} />}
             {page === "exams" && <ExamsPage exams={exams} setExams={setExams} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
-            {page === "question-bank" && <QuestionBankPage questions={questions} setQuestions={setQuestions} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
+            {page === "question-bank" && <QuestionBankPage hero={<PageHero page="question-bank" />} showToast={showToast} />}
             {page === "quizzes" && <QuizzesPage quizzes={quizzes} setQuizzes={setQuizzes} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
             {page === "results" && <ResultsPage openDialog={(type, item) => setDialog({ type, item })} />}
             {page === "achievements" && <AchievementsPage achievements={achievements} setAchievements={setAchievements} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
             {page === "resources" && <ResourcesPage resources={resources} setResources={setResources} openDialog={(type, item) => setDialog({ type, item })} openConfirm={openConfirm} />}
             {page === "settings" && <SettingsPage />}
-            <footer className="admin-page-foot"><span>Champion Arena · Admin Portal</span>{page === "students" || page === "dashboard" ? <span className="admin-live-footer">Live API connection</span> : <DemoTag />}</footer>
+            <footer className="admin-page-foot"><span>Champion Arena · Admin Portal</span>{["students", "dashboard", "question-bank"].includes(page) ? <span className="admin-live-footer">Live API connection</span> : <DemoTag />}</footer>
           </div>
         </main>
       </div>
